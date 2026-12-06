@@ -7,9 +7,10 @@
     var MEDIA_W = 540, MEDIA_H = 600;
     var project, master, mediaComp, control;
     var DESKTOP_PATH = Folder.desktop.fsName.replace(/\\/g, "/");
-    var SUPPLIED_AUDIO = DESKTOP_PATH + "/월급은 어디로 갔을까.wav";
-    var SUPPLIED_ARTWORK = DESKTOP_PATH + "/월급을 빨아가는 지출의 호수.png";
-    var SUPPLIED_SUBTITLES = DESKTOP_PATH + "/월급은 어디로 갔을까_sync.smi";
+    var SCRIPT_PATH = new File($.fileName).parent.fsName.replace(/\\/g, "/");
+    var SUPPLIED_AUDIO = DESKTOP_PATH + "/아직 해보고 싶은 게 많아.wav";
+    var SUPPLIED_ARTWORK = SCRIPT_PATH + "/노을빛 산속 차박과 새로운 꿈.png";
+    var SUPPLIED_SUBTITLES = DESKTOP_PATH + "/아직 해보고 싶은 게 많아.smi";
 
     function addSlider(layer, name, value) {
         var effect = layer.property("ADBE Effect Parade").addProperty("ADBE Slider Control");
@@ -221,7 +222,7 @@
         addSlider(control, "Background Blur", 55);
         addSlider(control, "Inactive Lyric Opacity", 48);
 
-        addText(master, "01_TITLE", "월급은 어디로 갔을까", 315, 54, [1, 1, 1], true);
+        addText(master, "01_TITLE", "아직 해보고 싶은 게 많아", 315, 54, [1, 1, 1], true);
         addText(master, "02_ARTIST", "by @gyulabs", 385, 25, [0.9, 0.9, 0.9], false);
         makeBackground();
         addMainMedia();
@@ -229,7 +230,7 @@
         addText(master, "10_BRANDING", "GYULAB MUSIC", 1754, 25, [0.92, 0.92, 0.92], false);
         if (audio !== null) {
             var audioLayer = master.layers.add(audio);
-            audioLayer.name = "AUDIO__월급은 어디로 갔을까";
+            audioLayer.name = "AUDIO__아직 해보고 싶은 게 많아";
             audioLayer.outPoint = audio.duration;
             audioLayer.moveToEnd();
         }
