@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="음악을 들으며 스페이스바로 자막 타이밍을 기록하고 SMI 파일로 저장합니다." />
+  <title>SMI 타이밍 기록기</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231b1c24'/%3E%3Cpath d='M27 15v34a9 9 0 1 1-4-7.5V22l25-6v25a9 9 0 1 1-4-7.5V21l-13 3v25' fill='none' stroke='%23ffb703' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <style>
+    :root { color-scheme: dark; --bg:#111219; --panel:#1b1c25; --edge:#333545; --ink:#f7f7f8; --muted:#a9adbd; --hot:#ffb703; --danger:#ff6b6b; }
+    * { box-sizing:border-box; }
+    body { margin:0; min-width:320px; background:radial-gradient(circle at top right,#2a2239 0,#111219 42%); color:var(--ink); font:16px/1.45 system-ui,-apple-system,'Malgun Gothic',sans-serif; }
+    main { max-width:980px; margin:auto; padding:34px 20px 56px; }
+    h1 { margin:0 0 4px; font-size:1.65rem; } .lead { margin:0 0 26px; color:var(--muted); }
+    .grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; } .card { background:rgba(27,28,37,.94); border:1px solid var(--edge); border-radius:14px; padding:18px; }
+    label { display:block; margin-bottom:8px; font-weight:700; } input[type=file], textarea { width:100%; color:var(--ink); } textarea { min-height:156px; resize:vertical; padding:10px; background:#101118; border:1px solid var(--edge); border-radius:8px; font:inherit; }
+    audio { width:100%; margin:8px 0 10px; } .file-note,.hint { color:var(--muted); font-size:.88rem; }
+    .timing { margin-top:16px; } .now { display:flex; align-items:center; justify-content:space-between; gap:16px; margin:14px 0; padding:16px; background:#101118; border-radius:10px; } .now strong { display:block; font-size:1.15rem; }
+    .clock { color:var(--hot); font-size:1.45rem; font-variant-numeric:tabular-nums; white-space:nowrap; }
+    button { cursor:pointer; border:0; border-radius:8px; padding:11px 14px; background:var(--hot); color:#1b1606; font:inherit; font-weight:800; } button.secondary { color:var(--ink); background:#303242; } button.danger { color:#fff; background:#78353b; } button:disabled { opacity:.42; cursor:not-allowed; }
+    .actions { display:flex; flex-wrap:wrap; gap:8px; } .status { min-height:1.5em; margin:10px 0 0; color:var(--muted); } .status.error { color:var(--danger); }
+    .rows { margin:14px 0 0; border-top:1px solid var(--edge); } .row { display:grid; grid-template-columns:42px 1fr 105px 105px 58px; gap:8px; align-items:center; padding:10px 2px; border-bottom:1px solid var(--edge); } .row.active { background:rgba(255,183,3,.1); } .row .line { overflow-wrap:anywhere; } .stamp { color:var(--muted); font-size:.85rem; font-variant-numeric:tabular-nums; } .small { padding:7px 9px; font-size:.82rem; }
+    @media (max-width:700px) { main { padding:22px 14px 42px; } .grid { grid-template-columns:1fr; } .row { grid-template-columns:30px 1fr 76px 76px 48px; font-size:.9rem; } .stamp { font-size:.76rem; } .now { align-items:flex-start; flex-direction:column; gap:4px; } }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>SMI 타이밍 기록기</h1>
+    <p class="lead">음악과 가사를 불러온 뒤 재생 중 <b>Space</b>를 눌러 현재 줄의 시작과 종료를 차례대로 기록하세요.</p>
+    <section class="grid" aria-label="파일과 가사 입력">
+      <div class="card"><label for="audioFile">음악 파일</label><input id="audioFile" type="file" accept="audio/*" /><p id="fileNote" class="file-note">파일은 이 브라우저에서만 재생됩니다.</p><audio id="audio" controls></audio></div>
+      <div class="card"><label for="lyrics">가사 (한 줄에 한 자막)</label><textarea id="lyrics" placeholder="첫 번째 가사&#10;두 번째 가사"></textarea><p class="hint">빈 줄은 제외됩니다. 변경 후 ‘가사 적용’을 누르세요.</p><button id="loadLyrics" class="secondary">가사 적용</button></div>
+    </section>
+    <section class="card timing" aria-label="타이밍 기록">
+      <div class="now"><div><span class="hint">현재 기록 대상</span><strong id="currentLine">가사를 적용해 주세요.</strong></div><div id="clock" class="clock">00:00.000</div></div>
+      <div class="actions"><button id="mark" disabled>Space: 시작 기록</button><button id="undo" class="secondary" disabled>마지막 기록 취소</button><button id="reset" class="danger" disabled>전체 초기화</button><button id="export" class="secondary" disabled>SMI 다운로드</button></div>
+      <p id="status" class="status" aria-live="polite">음악과 가사를 준비하면 기록을 시작할 수 있습니다.</p>
+      <div id="rows" class="rows" aria-label="가사 타이밍 목록"></div>
+    </section>
+  </main>
+  <script>
+    const audio = document.querySelector('#audio'), file = document.querySelector('#audioFile'), lyrics = document.querySelector('#lyrics');
+    const load = document.querySelector('#loadLyrics'), mark = document.querySelector('#mark'), undo = document.querySelector('#undo'), reset = document.querySelector('#reset'), exp = document.querySelector('#export');
+    const rows = document.querySelector('#rows'), current = document.querySelector('#currentLine'), clock = document.querySelector('#clock'), status = document.querySelector('#status'), fileNote = document.querySelector('#fileNote');
+    let items = [], objectUrl = null, active = 0, phase = 'start';
+    const fmt = s => { const n=Math.max(0,Math.round(s*1000)); const m=Math.floor(n/60000), sec=Math.floor(n%60000/1000), ms=n%1000; return `${String(m).padStart(2,'0')}:${String(sec).padStart(2,'0')}.${String(ms).padStart(3,'0')}`; };
+    const smiTime = s => Math.max(0, Math.round(s*1000));
+    function setStatus(text, error=false) { status.textContent=text; status.className='status'+(error?' error':''); }
+    function render() { rows.innerHTML=''; items.forEach((item,i)=>{ const r=document.createElement('div'); r.className='row'+(i===active?' active':''); r.innerHTML=`<span>${i+1}</span><span class="line"></span><span class="stamp">${item.start==null?'시작 미기록':fmt(item.start)}</span><span class="stamp">${item.end==null?'종료 미기록':fmt(item.end)}</span><button class="small secondary" data-seek="${i}">현재로</button>`; r.querySelector('.line').textContent=item.text; rows.append(r); });
+      current.textContent = items.length ? (active >= items.length ? '모든 줄 기록 완료' : `${active+1}. ${items[active].text}`) : '가사를 적용해 주세요.';
+      mark.disabled = !items.length || active >= items.length; undo.disabled = !items.some(x=>x.start!=null || x.end!=null); reset.disabled=!items.length; exp.disabled = !items.some(x=>x.start!=null && x.end!=null); mark.textContent = phase==='start' ? 'Space: 시작 기록' : 'Space: 종료 기록';
+    }
+    function applyLyrics() { items=lyrics.value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean).map(text=>({text,start:null,end:null})); active=0; phase='start'; render(); setStatus(items.length ? `${items.length}줄을 준비했습니다. 재생 후 Space로 시작을 기록하세요.` : '가사를 한 줄 이상 입력해 주세요.', !items.length); }
+    function record() { if (!items.length || active>=items.length) return; const item=items[active], t=audio.currentTime||0; if (phase==='start') { item.start=t; item.end=null; phase='end'; setStatus(`${active+1}번 줄 시작: ${fmt(t)}. 다시 Space를 눌러 종료하세요.`); } else { if (t<=item.start) { setStatus('종료 시점은 시작 시점보다 뒤여야 합니다.',true); return; } item.end=t; active++; phase='start'; setStatus(active===items.length ? '모든 타이밍을 기록했습니다. SMI 다운로드를 누르세요.' : `${active+1}번 줄을 준비했습니다. Space로 시작을 기록하세요.`); } render(); }
+    function undoLast() { for(let i=items.length-1;i>=0;i--){ if(items[i].end!=null){items[i].end=null;active=i;phase='end';render();setStatus(`${i+1}번 줄 종료 기록을 되돌렸습니다.`);return;} if(items[i].start!=null){items[i].start=null;active=i;phase='start';render();setStatus(`${i+1}번 줄 시작 기록을 되돌렸습니다.`);return;} } }
+    function escapeHtml(text) { const d=document.createElement('div'); d.textContent=text; return d.innerHTML.replace(/\n/g,'<br>'); }
+    function exportSmi() { const done=items.filter(x=>x.start!=null&&x.end!=null); if(!done.length) return; const body=done.map(x=>`<SYNC Start=${smiTime(x.start)}><P Class=KRCC>${escapeHtml(x.text)}\r\n<SYNC Start=${smiTime(x.end)}><P Class=KRCC>&nbsp;`).join('\r\n'); const smi=`<SAMI>\r\n<HEAD>\r\n<STYLE TYPE="text/css">\r\n<!--\r\nP { margin-left:8pt; margin-right:8pt; margin-bottom:2pt; margin-top:2pt; text-align:center; font-size:20pt; font-family:Malgun Gothic,Arial; font-weight:bold; color:white; background-color:black; }\r\n.KRCC { Name:Korean; lang:ko-KR; SAMIType:CC; }\r\n-->\r\n</STYLE>\r\n</HEAD>\r\n<BODY>\r\n${body}\r\n</BODY>\r\n</SAMI>`; const blob=new Blob(['\ufeff'+smi],{type:'application/x-sami;charset=utf-8'}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=(file.files[0]?.name?.replace(/\.[^.]+$/,'')||'lyrics')+'_sync.smi'; a.click(); URL.revokeObjectURL(a.href); setStatus(`${done.length}개 자막 구간을 SMI 파일로 저장했습니다.`); }
+    file.addEventListener('change',()=>{ const f=file.files[0]; if(!f)return; if(objectUrl)URL.revokeObjectURL(objectUrl); objectUrl=URL.createObjectURL(f); audio.src=objectUrl; fileNote.textContent=`선택됨: ${f.name}`; setStatus('음악 파일을 불러왔습니다. 가사를 적용한 뒤 재생하세요.'); });
+    load.addEventListener('click',applyLyrics); mark.addEventListener('click',record); undo.addEventListener('click',undoLast); reset.addEventListener('click',()=>{items.forEach(x=>{x.start=null;x.end=null});active=0;phase='start';render();setStatus('모든 기록을 지웠습니다.');}); exp.addEventListener('click',exportSmi);
+    rows.addEventListener('click',e=>{const i=e.target.dataset.seek;if(i===undefined)return; const item=items[Number(i)]; if(item.start!=null){audio.currentTime=item.start;setStatus(`${Number(i)+1}번 줄 시작 시점으로 이동했습니다.`);}});
+    document.addEventListener('keydown',e=>{ if(e.code!=='Space'||e.repeat) return; const target=document.activeElement; const tag=target?.tagName; if(tag==='TEXTAREA'||tag==='INPUT'||target?.isContentEditable) return; e.preventDefault(); if(items.length&&active<items.length) record(); });
+    audio.addEventListener('timeupdate',()=>clock.textContent=fmt(audio.currentTime)); audio.addEventListener('loadedmetadata',()=>clock.textContent=fmt(audio.currentTime));
+    const ctx=document.modelContext; if(ctx?.registerTool) try { ctx.registerTool({name:'apply_lyrics',title:'가사 적용',description:'한 줄씩 전달한 가사를 타이밍 기록 목록에 적용합니다.',inputSchema:{type:'object',properties:{lines:{type:'array',items:{type:'string'},minItems:1}},required:['lines'],additionalProperties:false},annotations:{readOnlyHint:false,untrustedContentHint:true},execute(input){ if(!Array.isArray(input.lines)||!input.lines.every(x=>typeof x==='string'))throw new Error('lines must be an array of strings'); lyrics.value=input.lines.join('\n'); applyLyrics(); return {lineCount:items.length}; }}); } catch(_) {}
+  </script>
+</body>
+</html>
